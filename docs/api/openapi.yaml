@@ -1,0 +1,177 @@
+openapi: 3.0.3
+info:
+  title: Fincart Event Orchestration Gateway API
+  version: 1.0.0
+  description: |
+    Async ingestion gateway for logistics events.
+
+    Signature format for POST /v1/events:
+    - message = `${X-Timestamp}.${raw-json-body}`
+    - signature = HMAC-SHA256(message, HMAC_SECRET) as hex
+servers:
+  - url: http://localhost:3000
+    description: Local
+
+tags:
+  - name: Health
+  - name: Events
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Health check
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /v1/events:
+    post:
+      tags: [Events]
+      summary: Ingest event asynchronously
+      description: Validates signature and enqueues event for background processing.
+      parameters:
+        - in: header
+          name: X-Event-Id
+          required: true
+          schema:
+            type: string
+          description: Unique idempotency key for this event.
+        - in: header
+          name: X-Timestamp
+          required: true
+          schema:
+            type: integer
+            format: int64
+          description: Unix timestamp (seconds).
+        - in: header
+          name: X-Signature
+          required: true
+          schema:
+            type: string
+          description: Hex HMAC SHA-256 of `${X-Timestamp}.${rawBody}`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventBody'
+            example:
+              eventType: tracking_update
+              shipmentId: shipment-001
+              orderId: order-001
+              occurredAt: '2026-02-11T22:00:00.000Z'
+              payload:
+                status: in_transit
+                simulateTransientFailures: 2
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestAcceptedResponse'
+        '400':
+          description: Bad request
+        '401':
+          description: Unauthorized signature
+        '500':
+          description: Internal server error
+
+  /v1/events/{eventId}:
+    get:
+      tags: [Events]
+      summary: Get event processing status
+      parameters:
+        - in: path
+          name: eventId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Event status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventStatusResponse'
+        '404':
+          description: Event not found
+
+  /v1/events/summary:
+    get:
+      tags: [Events]
+      summary: Get grouped counts by processing status
+      responses:
+        '200':
+          description: Status summary
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: integer
+              example:
+                PROCESSED: 100
+                DLQ: 0
+
+components:
+  schemas:
+    EventBody:
+      type: object
+      required: [eventType, shipmentId, orderId, occurredAt, payload]
+      properties:
+        eventType:
+          type: string
+        shipmentId:
+          type: string
+        orderId:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        payload:
+          type: object
+          additionalProperties: true
+
+    IngestAcceptedResponse:
+      type: object
+      properties:
+        eventId:
+          type: string
+        status:
+          type: string
+          enum: [queued, duplicate]
+        idempotencyStatus:
+          type: string
+          enum: [RECEIVED, PROCESSING, PROCESSED, FAILED, DLQ]
+        ingestionLatencyMs:
+          type: number
+
+    EventStatusResponse:
+      type: object
+      properties:
+        eventId:
+          type: string
+        status:
+          type: string
+          enum: [RECEIVED, PROCESSING, PROCESSED, FAILED, DLQ]
+        attemptCount:
+          type: integer
+        lastError:
+          type: string
+          nullable: true
+        result:
+          type: object
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time

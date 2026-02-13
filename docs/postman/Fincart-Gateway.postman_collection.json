@@ -1,0 +1,92 @@
+{
+  "info": {
+    "name": "Fincart Gateway",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Collection for Fincart Event Orchestration Gateway"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["health"]
+        }
+      }
+    },
+    {
+      "name": "Ingest Event",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const timestamp = Math.floor(Date.now() / 1000).toString();",
+              "const body = pm.request.body && pm.request.body.raw ? pm.request.body.raw : '{}';",
+              "const secret = pm.collectionVariables.get('hmacSecret') || pm.environment.get('hmacSecret');",
+              "if (!secret) {",
+              "  throw new Error('Missing hmacSecret variable in collection/environment');",
+              "}",
+              "const message = `${timestamp}.${body}`;",
+              "const signature = CryptoJS.HmacSHA256(message, secret).toString(CryptoJS.enc.Hex);",
+              "pm.request.headers.upsert({ key: 'X-Timestamp', value: timestamp });",
+              "pm.request.headers.upsert({ key: 'X-Signature', value: signature });",
+              "if (!pm.request.headers.has('X-Event-Id')) {",
+              "  pm.request.headers.upsert({ key: 'X-Event-Id', value: `evt-${Date.now()}` });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-Event-Id", "value": "evt-{{$timestamp}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventType\": \"tracking_update\",\n  \"shipmentId\": \"shipment-001\",\n  \"orderId\": \"order-001\",\n  \"occurredAt\": \"{{$isoTimestamp}}\",\n  \"payload\": {\n    \"status\": \"in_transit\",\n    \"simulateTransientFailures\": 2\n  }\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/events",
+          "host": ["{{baseUrl}}"],
+          "path": ["v1", "events"]
+        }
+      }
+    },
+    {
+      "name": "Get Event By Id",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/v1/events/{{eventId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["v1", "events", "{{eventId}}"]
+        }
+      }
+    },
+    {
+      "name": "Get Events Summary",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/v1/events/summary",
+          "host": ["{{baseUrl}}"],
+          "path": ["v1", "events", "summary"]
+        }
+      }
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "hmacSecret", "value": "replace-me-with-a-strong-secret" },
+    { "key": "eventId", "value": "evt-1700000000" }
+  ]
+}

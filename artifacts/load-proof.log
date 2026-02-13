@@ -1,0 +1,12 @@
+timestamp=2026-02-13T22:16:05.302Z
+total_events=100
+ack_success=100
+ack_failures=0
+processed=100
+dlq=0
+events_with_retries=7
+max_attempt_count=3
+max_ingestion_latency_ms=152
+avg_ingestion_latency_ms=131.04
+total_runtime_ms=18063
+status_breakdown={"PROCESSED":100}

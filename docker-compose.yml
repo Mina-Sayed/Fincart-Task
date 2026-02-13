@@ -1,0 +1,50 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: fincart-redis
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mongo:
+    image: mongo:7
+    container_name: fincart-mongo
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.adminCommand({ ping: 1 })']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    container_name: fincart-gateway
+    depends_on:
+      redis:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+    ports:
+      - '3000:3000'
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      HMAC_SECRET: supersecretkey-supersecretkey
+      SIGNATURE_TOLERANCE_SECONDS: 300
+      REDIS_URL: redis://redis:6379
+      MONGO_URL: mongodb://mongo:27017
+      MONGO_DB_NAME: fincart_gateway
+      EVENT_QUEUE_NAME: events_process
+      DLQ_QUEUE_NAME: events_dlq
+      WORKER_CONCURRENCY: 20
+      WORKER_ATTEMPTS: 5
+      WORKER_BACKOFF_MS: 1000
+      ROUTING_DELAY_MS: 2000
+      ROUTING_RANDOM_FAILURE_RATE: 0
+      APP_BASE_URL: http://localhost:3000
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3000/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
