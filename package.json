@@ -17,7 +17,7 @@
     "load:test": "tsx scripts/load-test.ts"
   },
   "dependencies": {
-    "bullmq": "^5.58.0",
+    "bullmq": "^5.76.5",
     "dotenv": "^16.4.7",
     "fastify": "^5.2.1",
     "ioredis": "^5.4.2",
